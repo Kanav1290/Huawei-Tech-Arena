@@ -2,7 +2,7 @@
 
 
 # environment
-venv/
+.venv/
 
 # dataset can't be on the github due to data privacy issues
 data/
