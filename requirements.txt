@@ -7,3 +7,4 @@ tqdm
 trimesh
 ipykernel
 git+https://github.com/erikwijmans/Pointnet2_PyTorch.git
+git+https://github.com/Blealtan/efficient-kan.git
