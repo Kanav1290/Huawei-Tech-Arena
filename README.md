@@ -1,0 +1,89 @@
+# 👂 Huawei Tech Arena: Pinna Landmark Detection
+
+This repository contains our team's end-to-end pipeline for the Huawei 3D Ear Landmark Detection challenge. It uses a PointNet++ architecture with Adaptive Wing Loss heatmap supervision[cite: 1]. It also includes the exact bridging mechanics required to easily submit our model to the Huawei evaluation server.
+
+## 📂 1. Repository Structure
+
+
+**`data/`**
+You must create this directory locally. Drop the raw Huawei `mesh/` and `landmarks/` folders inside. make preprocess will automatically create `visualisations/`, `processed/`, and `test_results/` in the root
+
+**`src/`**
+Contains all the Python source code. 
+* **`dataset.py`**: PyTorch dataset, GPU FPS, augmentation, splits[cite: 1].
+* **`model.py`**: PointNet++ encoder-decoder + heatmap heads[cite: 1].
+* **`heatmap_loss.py`**: Gaussian target generation + Adaptive Wing Loss[cite: 1].
+* **`train.py` & `evaluate.py`**: The training loops and test set evaluation[cite: 1].
+* **`preprocess.py`**: Mesh loading, curvature, crop, FPS, normalise[cite: 1].
+* **`stats.py`**: Data exploration (run before preprocessing)[cite: 1].
+* **`config.py`**: Handles absolute and relative pathing for local/cluster execution.
+* **`estimator.py`**: The submission bridge containing the `LandmarkExtractor` class required by the Huawei server.
+
+**`Makefile`**
+The control center for running local CPU tasks (environment setup, data stats, and preprocessing).
+
+**`slurm/`**
+Contains the `.sh` scripts (`train_full.sh`, `evaluate.sh`, `test_train.sh`) for submitting GPU jobs on the university cluster[cite: 1].
+
+---
+
+## 💻 2. Local Setup (CPU Safe)
+
+You can set up the environment and process the data locally on your laptop (Windows/Mac/Linux).
+
+1. Clone the repo and navigate into it.
+2. Initialize the environment:
+   `make venv`
+3. Activate the environment:
+   `source .venv/bin/activate` (On Windows: `.venv\Scripts\activate`)
+4. Install base dependencies:
+   `make setup`
+
+*Note: `make setup` installs the standard Python packages. The custom PointNet++ CUDA kernels will fail to build on a standard laptop without an NVIDIA GPU—this is expected. You only need the CUDA kernels for the actual training phase on the cluster.*
+
+---
+
+## 📊 3. The Data Workflow
+
+Once your raw data is placed in the `data/` folder, run these commands:
+
+**Check Data & Bounds (Optional):**
+`make stats`
+This verifies the data loads correctly and saves test bounding-box images to `data/visualisations/`[cite: 1].
+
+**Preprocess the Data:**
+`make preprocess`
+This runs once on the CPU and takes ~10 minutes[cite: 1]. It crops the meshes, computes 3D surface curvature, downsamples, and packs everything into 400 `.npz` files inside `data/processed/`[cite: 1]. 
+
+---
+
+## 🚀 4. Training (Requires GPU Cluster)
+
+The PointNet++ model utilizes custom C++/CUDA operations, meaning **training cannot be done on a standard laptop.** 
+
+**Step 1: Cluster Environment setup**
+Use conda on the cluster to create the environment[cite: 1]:
+`conda create -n pinna python=3.10 -y`
+`conda activate pinna`
+`pip install torch torchvision --index-url https://download.pytorch.org/whl/cu12`[cite: 1]
+`pip install open3d numpy scipy matplotlib tqdm pandas ninja`[cite: 1]
+
+**Step 2: Build pointnet2_ops (must be done on a GPU node)**
+`git clone https://github.com/erikwijmans/Pointnet2_PyTorch.git`[cite: 1]
+`cd Pointnet2_PyTorch/pointnet2_ops_lib`[cite: 1]
+`module load cuda/12.6.2`[cite: 1]
+`pip install ninja`[cite: 1]
+`pip install . --no-build-isolation`[cite: 1]
+
+**Step 3: Submit SLURM Jobs**
+* **Smoke test (2 epochs, confirms pipeline works end to end):** `sbatch test_train.sh`[cite: 1]
+* **Train:** `sbatch train_full.sh`[cite: 1]
+* **Evaluate on held-out test set:** `sbatch evaluate.sh`[cite: 1]
+
+---
+
+## 🌉 5. How Submission Works (`estimator.py`)
+
+The Huawei evaluation server does not use our training or dataset scripts. It passes a raw in-memory 3D mesh directly to our code. 
+
+To handle this, we built `src/estimator.py`. When we submit, the Huawei server calls `LandmarkExtractor.extract()`. This script intercepts the raw mesh, runs our local preprocessing logic on the fly, passes the formatted data to our trained PointNet++ checkpoint, and denormalizes the output back to real-world coordinates.

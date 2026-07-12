@@ -1,0 +1,9 @@
+numpy
+torch
+open3d
+scipy
+matplotlib
+tqdm
+trimesh
+ipykernel
+git+https://github.com/erikwijmans/Pointnet2_PyTorch.git
