@@ -75,6 +75,28 @@ Use conda on the cluster to create the environment[cite: 1]:
 `pip install ninja`[cite: 1]
 `pip install . --no-build-isolation`[cite: 1]
 
+**Training PTv3**
+
+PTv3 is pure PyTorch, so unlike PointNet++ it needs no compiled CUDA extension:
+
+```bash
+python3 src/train.py --backbone ptv3 --epochs 200 --batch_size 6 --n_sample 8192
+python3 src/evaluate.py --tag ptv3 --split val
+python3 src/evaluate.py --tag ptv3 --split test
+```
+
+`--device` defaults to `auto` (CUDA → Apple MPS → CPU), so this runs anywhere.
+
+**Where to run it.** Prefer a CUDA box. `pointnet2_ops` provides the CUDA
+farthest-point-sampling kernel, and without it the pure-PyTorch fallback
+dominates the step time (~6s vs ~1.8s for the model itself at batch 6), which
+turns a full 200-epoch run into roughly a day on a laptop. On Apple MPS a
+reduced run is still perfectly usable for a smoke test:
+
+```bash
+python3 src/train.py --backbone ptv3 --epochs 2 --batch_size 2 --n_sample 2048 --val_every 1
+```
+
 **Step 3: Submit SLURM Jobs**
 * **Smoke test (2 epochs, confirms pipeline works end to end):** `sbatch test_train.sh`[cite: 1]
 * **Train:** `sbatch train_full.sh`[cite: 1]
