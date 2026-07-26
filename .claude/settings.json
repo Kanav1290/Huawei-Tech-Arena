@@ -1,0 +1,33 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git -C /Users/rodrigowatanabe/Huawei-Tech-Arena log --all --since=\"2026-07-01\" --date=short --pretty=format:'%h %ad %an %d %s')",
+      "Bash(git -C /Users/rodrigowatanabe/Huawei-Tech-Arena branch -a -v)",
+      "Bash(git -C /Users/rodrigowatanabe/Huawei-Tech-Arena status)",
+      "Bash(git -C /Users/rodrigowatanabe/Huawei-Tech-Arena log --all --date=short --pretty=format:'%h %ad %an %s')",
+      "Bash(git -C /Users/rodrigowatanabe/Huawei-Tech-Arena shortlog -sne --all)",
+      "Bash(grep -v -E '\\\\.\\(pyc|pt|pth|npy|npz\\)$')",
+      "Bash(grep -v '^$')",
+      "Bash(gh pr *)",
+      "Bash(python3 -c ' *)",
+      "Bash(python3 test_estimator.py)",
+      "Bash(unzip -l '00003028-2026 Munich Tech Arena - Datas.zip')",
+      "Bash(python3 -m venv --system-site-packages .venv)",
+      "Bash(.venv/bin/pip install *)",
+      "Bash(.venv/bin/python -c ' *)",
+      "Bash(.venv/bin/python src/preprocess.py --n_sample 32768 --pad 5)",
+      "Bash(tee /private/tmp/claude-501/-Users-rodrigowatanabe-Huawei-Tech-Arena/64bf317b-f514-428f-975d-f35440719184/scratchpad/preprocess.log)",
+      "Bash(timeout 300 ../.venv/bin/python -c ' *)",
+      "Bash(echo \"EXIT=$?\")",
+      "Bash(../.venv/bin/python -c ' *)",
+      "Bash(sysctl -n hw.memsize)",
+      "Bash(awk '{printf \"RAM: %.0f GB\\\\n\", $1/1e9}')",
+      "Bash(.venv/bin/python src/preprocess.py --n_sample 32768 --pad 5 --no_vis)",
+      "Bash(grep -v \"it/s\\\\]$\")",
+      "Bash(.venv/bin/python /private/tmp/claude-501/-Users-rodrigowatanabe-Huawei-Tech-Arena/64bf317b-f514-428f-975d-f35440719184/scratchpad/test_fusion.py)",
+      "Bash(.venv/bin/python /private/tmp/claude-501/-Users-rodrigowatanabe-Huawei-Tech-Arena/64bf317b-f514-428f-975d-f35440719184/scratchpad/test_pipeline.py)",
+      "Bash(.venv/bin/python /private/tmp/claude-501/-Users-rodrigowatanabe-Huawei-Tech-Arena/64bf317b-f514-428f-975d-f35440719184/scratchpad/test_estimator_real.py)",
+      "Bash(.venv/bin/python -m py_compile src/*.py)"
+    ]
+  }
+}
