@@ -21,7 +21,7 @@ import numpy as np
 import torch
 from trimesh import Trimesh
 
-from config import CKPT_DIR
+from config import CKPT_DIR, get_device
 from preprocess import (
     CURVATURE_RADIUS,
     compute_bounds,
@@ -49,7 +49,7 @@ class LandmarkExtractor:
 
     def __init__(self, model_path: str = os.path.join(CKPT_DIR, "best_model.pt"),
                  pad: float = 5.0):
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.device = get_device()
         self.bounds = compute_bounds(pad)
 
         ckpt = torch.load(model_path, map_location=self.device, weights_only=False)

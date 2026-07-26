@@ -18,10 +18,13 @@ import torch
 from torch.utils.data import DataLoader
 
 from dataset import PinnaDataset, get_splits, fps_gpu_batch, CONTOUR_SLICES, collate_fn
-from model import PinnaLandmarkNet, landmark_loss, contour_smoothness_loss, CONTOUR_SIZES
-from model_ptv3 import PinnaLandmarkNetPTv3
+# The losses are identical in model.py and model_ptv3.py; sourcing them from
+# model_ptv3 keeps this import free of the pointnet2_ops CUDA extension, so a
+# PTv3 run works on a machine that cannot build it. Each backbone class is
+# imported lazily below, once we know which one was asked for.
+from model_ptv3 import landmark_loss, contour_smoothness_loss, CONTOUR_SIZES
 from heatmap_loss import heatmap_supervision_loss
-from config import CKPT_DIR, SPLIT_FILE
+from config import CKPT_DIR, SPLIT_FILE, get_device
 
 
 # ------------------------------------------------------------------ #
@@ -108,6 +111,9 @@ def main():
                         help="Training augmentation. 'strong' adds full 3D "
                              "rotation, anisotropic scale, translation, "
                              "feature jitter and occlusion.")
+    parser.add_argument("--device",        type=str,   default="auto",
+                        help="auto (cuda > mps > cpu), or an explicit device "
+                             "such as cpu / cuda / mps.")
     parser.add_argument("--early_stop_patience_checks", type=int,   default=20,
                         help="Stop after this many val checks (x val_every "
                              "epochs) with no improvement >= min_delta")
@@ -118,7 +124,7 @@ def main():
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
 
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    device = get_device(args.device)
     print(f"Device: {device}")
 
     os.makedirs(CKPT_DIR, exist_ok=True)
@@ -152,9 +158,11 @@ def main():
 
     # ---- model ----
     if args.backbone == "ptv3":
+        from model_ptv3 import PinnaLandmarkNetPTv3
         model = PinnaLandmarkNetPTv3(in_channels=4).to(device)
         print(f"Backbone: PTv3 (pure PyTorch)")
     else:
+        from model import PinnaLandmarkNet
         model = PinnaLandmarkNet(n_sample=args.n_sample).to(device)
         print(f"Backbone: PointNet++ (MSG)")
     print(f"Model params: {sum(p.numel() for p in model.parameters())/1e6:.2f}M")

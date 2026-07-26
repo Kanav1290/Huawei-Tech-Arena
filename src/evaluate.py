@@ -28,9 +28,10 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from dataset import PinnaDataset, fps_gpu_batch, CONTOUR_SLICES, collate_fn
-from model import PinnaLandmarkNet, CONTOUR_SIZES
-from model_ptv3 import PinnaLandmarkNetPTv3
-from config import CKPT_DIR, RESULTS_DIR, SPLIT_FILE
+# CONTOUR_SIZES is identical in both model modules; taking it from model_ptv3
+# avoids requiring the pointnet2_ops CUDA extension just to evaluate PTv3.
+from model_ptv3 import CONTOUR_SIZES
+from config import CKPT_DIR, RESULTS_DIR, SPLIT_FILE, get_device
 
 
 # ------------------------------------------------------------------ #
@@ -261,12 +262,14 @@ def main():
                         choices=["train", "val", "test"],
                         help="Which split to evaluate. Fit anything (e.g. fusion "
                              "weights) on val, and only touch test once.")
+    parser.add_argument("--device", type=str, default="auto",
+                        help="auto (cuda > mps > cpu), or an explicit device.")
     parser.add_argument("--tag", type=str, default=None,
                         help="Name for the prediction dump, e.g. 'ptv3'. "
                              "Defaults to the checkpoint's backbone.")
     args = parser.parse_args()
 
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    device = get_device(args.device)
     print(f"Device: {device}")
 
     os.makedirs(RESULTS_DIR, exist_ok=True)
@@ -282,9 +285,11 @@ def main():
     backbone = ckpt["args"].get("backbone", "pointnet2")
 
     if backbone == "ptv3":
+        from model_ptv3 import PinnaLandmarkNetPTv3
         model = PinnaLandmarkNetPTv3(in_channels=4).to(device)
         print(f"Backbone: PTv3")
     else:
+        from model import PinnaLandmarkNet
         model = PinnaLandmarkNet(n_sample=n_sample).to(device)
         print(f"Backbone: PointNet++")
 

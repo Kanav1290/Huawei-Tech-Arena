@@ -262,25 +262,27 @@ def interpolate_features(xyz_query, xyz_support, feats_support, k=3):
     B, N, _ = xyz_query.shape
     M       = xyz_support.shape[1]
 
-    # pairwise distances: (B, N, M)
-    diff    = xyz_query.unsqueeze(2) - xyz_support.unsqueeze(1)
-    dist_sq = (diff ** 2).sum(-1)
-
-    # k-nearest neighbours
+    # Neighbour selection via cdist, which avoids materialising the
+    # (B, N, M, 3) difference tensor.
     k       = min(k, M)
-    knn_sq, knn_idx = dist_sq.topk(k, dim=-1, largest=False)  # (B, N, k)
+    _, knn_idx = torch.cdist(xyz_query, xyz_support).topk(
+        k, dim=-1, largest=False)                               # (B, N, k)
 
-    # inverse distance weights
-    dist    = torch.clamp(knn_sq, min=1e-10).sqrt()
-    weight  = 1.0 / dist
-    weight  = weight / weight.sum(dim=-1, keepdim=True)         # (B, N, k)
+    # Gather only the k neighbours each query needs. Indexing rather than
+    # expanding feats_support to (B, N, M, C) first -- that intermediate is
+    # ~16GiB at N=8192, M=2048, C=128 and made the decoder unrunnable.
+    batch_idx = torch.arange(B, device=xyz_query.device).view(B, 1, 1)
+    knn_pts   = xyz_support[batch_idx, knn_idx]                 # (B, N, k, 3)
+    knn_feats = feats_support[batch_idx, knn_idx]               # (B, N, k, C)
 
-    # gather and weight
-    knn_idx_exp = knn_idx.unsqueeze(-1).expand(-1, -1, -1, feats_support.shape[-1])
-    knn_feats   = feats_support.unsqueeze(1).expand(-1, N, -1, -1)
-    knn_feats   = torch.gather(knn_feats, 2, knn_idx_exp)       # (B, N, k, C)
-    out         = (weight.unsqueeze(-1) * knn_feats).sum(dim=2) # (B, N, C)
-    return out
+    # Distances are recomputed directly on the k selected neighbours: cdist
+    # loses precision for near-coincident points, and these values set the
+    # interpolation weights.
+    dist   = torch.norm(xyz_query.unsqueeze(2) - knn_pts, dim=-1)
+    weight = 1.0 / torch.clamp(dist, min=1e-5)
+    weight = weight / weight.sum(dim=-1, keepdim=True)           # (B, N, k)
+
+    return (weight.unsqueeze(-1) * knn_feats).sum(dim=2)         # (B, N, C)
 
 
 class DecoderStage(nn.Module):
