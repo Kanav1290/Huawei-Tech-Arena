@@ -3,10 +3,6 @@ import glob
 import argparse
 import numpy as np
 import open3d as o3d
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-from tqdm import tqdm
 from config import DATA_DIR, PROCESSED_DIR, VIS_DIR as CONFIG_VIS_DIR
 
 BASE_DIR = DATA_DIR
@@ -96,6 +92,12 @@ def normalise(points, landmarks):
     return pts, lm, centroid, scale
 
 def visualise(sid, side, verts, landmarks, bounds, out_path):
+    # imported lazily so estimator.py can reuse the preprocessing helpers
+    # without pulling matplotlib onto the submission server's inference path
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
     n_vis = min(len(verts), 20000)
     idx   = np.random.choice(len(verts), n_vis, replace=False)
     v     = verts[idx]
@@ -176,6 +178,8 @@ def process_one(sid, side, mesh_path, lm_path, bounds, n_sample):
     )
 
 def main():
+    from tqdm import tqdm
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--n_sample", type=int,   default=32768)
     parser.add_argument("--pad",      type=float, default=5.0)

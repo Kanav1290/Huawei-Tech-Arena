@@ -1,41 +1,133 @@
-import torch
-import trimesh
+"""
+estimator.py
+
+Submission bridge for the Huawei evaluation server. The server instantiates
+LandmarkExtractor() with no arguments and calls extract(mesh) with a raw
+in-memory head mesh, expecting (left_85x3, right_85x3) in mm.
+
+The preprocessing here must stay in lockstep with preprocess.py + dataset.py,
+otherwise inference sees a different distribution than training did:
+    full-mesh normals/curvature -> per-side Y-reflection (right only)
+    -> fixed-bounds crop -> random 32768 -> FPS to n_sample -> unit-sphere norm
+Predictions are then denormalised and the right ear is reflected back.
+"""
+
+from typing import Tuple
+
+import os
 import numpy as np
-from model import PinnaLandmarkNet  # Import your brother's model
-from preprocess import load_mesh, normalise, random_sample # Re-use his preprocessing
+import torch
+from trimesh import Trimesh
+
+from config import CKPT_DIR
+from preprocess import compute_curvature, compute_bounds, random_sample, normalise
+
+# Landmark index ranges, in the order the challenge expects them stacked.
+CONTOUR_SLICES = [
+    ("outer_helix",   slice(0,  25)),
+    ("concha",        slice(25, 55)),
+    ("inner_helix",   slice(55, 75)),
+    ("sup_antihelix", slice(75, 85)),
+]
+N_LM = 85
+
+# preprocess.py samples this many points before the training loop's FPS step.
+PRESAMPLE = 32768
+
 
 class LandmarkExtractor:
-    def __init__(self, model_path="checkpoints/best_model.pt"):
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        
-        # Load the trained model
-        ckpt = torch.load(model_path, map_location=self.device)
-        self.model = PinnaLandmarkNet(n_sample=4096).to(self.device)
-        self.model.load_state_dict(ckpt["model_state"])
-        self.model.eval()
+    """Predicts 85 pinna landmarks per ear from a raw head mesh."""
 
-    def extract(self, mesh: trimesh.Trimesh) -> Tuple[np.ndarray, np.ndarray]:
-        # 1. Preprocess: Match the brother's training input
+    def __init__(self, model_path: str = os.path.join(CKPT_DIR, "best_model.pt"),
+                 pad: float = 5.0):
+        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.bounds = compute_bounds(pad)
+
+        ckpt = torch.load(model_path, map_location=self.device, weights_only=False)
+        train_args = ckpt.get("args", {})
+        self.n_sample = train_args.get("n_sample", 8192)
+        backbone = train_args.get("backbone", "pointnet2")
+
+        if backbone == "ptv3":
+            from model_ptv3 import PinnaLandmarkNetPTv3
+            self.model = PinnaLandmarkNetPTv3(in_channels=4)
+        else:
+            from model import PinnaLandmarkNet
+            self.model = PinnaLandmarkNet(n_sample=self.n_sample)
+
+        self.model.load_state_dict(ckpt["model_state"])
+        self.model.to(self.device).eval()
+
+    def _subsample(self, points: np.ndarray, n: int) -> np.ndarray:
+        """FPS to n points, matching training. Falls back to random sampling
+        when the CUDA op is unavailable (CPU-only eval box)."""
+        if len(points) <= n:
+            return random_sample(points, n)
+        if self.device.type == "cuda":
+            try:
+                from pointnet2_ops import pointnet2_utils
+                xyz = (torch.from_numpy(points[:, :3]).float()
+                       .unsqueeze(0).to(self.device).contiguous())
+                idx = pointnet2_utils.furthest_point_sample(xyz, n)
+                return points[idx.long().squeeze(0).cpu().numpy()]
+            except Exception:
+                pass
+        return random_sample(points, n)
+
+    def _crop(self, verts: np.ndarray) -> np.ndarray:
+        b = self.bounds
+        x, y, z = verts[:, 0], verts[:, 1], verts[:, 2]
+        return (
+            (x >= b["x_min"]) & (x <= b["x_max"]) &
+            (y >= b["y_min"]) & (y <= b["y_max"]) &
+            (z >= b["z_min"]) & (z <= b["z_max"])
+        )
+
+    @torch.no_grad()
+    def _predict_one_ear(self, points_7: np.ndarray, side: str) -> np.ndarray:
+        """points_7: (N, 7) full-head [xyz, normals, curvature] in mm.
+        Returns (85, 3) landmarks in the original mesh frame."""
+        pts = points_7.copy()
+
+        # Right ears are canonicalised into the left ear's half-space so a
+        # single model handles both; predictions get reflected back at the end.
+        if side == "right":
+            pts[:, 1] *= -1
+            pts[:, 4] *= -1
+
+        mask = self._crop(pts[:, :3])
+        cropped = pts[mask]
+        if len(cropped) < 256:
+            cropped = pts[pts[:, 1] >= 0]
+
+        sampled = random_sample(cropped, PRESAMPLE)
+        sampled = self._subsample(sampled, self.n_sample)
+
+        normed, _, centroid, scale = normalise(sampled, np.zeros((N_LM, 3), dtype=np.float32))
+
+        batch = torch.from_numpy(normed).float().unsqueeze(0).to(self.device)
+        pred_dict, _ = self.model(batch)
+
+        landmarks = np.empty((N_LM, 3), dtype=np.float32)
+        for name, sl in CONTOUR_SLICES:
+            coords = pred_dict[name][0].cpu().numpy()
+            landmarks[sl] = coords * scale + centroid
+
+        if side == "right":
+            landmarks[:, 1] *= -1
+
+        return landmarks
+
+    def extract(self, mesh: Trimesh) -> Tuple[np.ndarray, np.ndarray]:
+        """Returns (left_landmarks, right_landmarks), each (85, 3) in mm."""
         verts = np.asarray(mesh.vertices, dtype=np.float32)
         normals = np.asarray(mesh.vertex_normals, dtype=np.float32)
-        # Assuming you store the curvature logic in preprocess.py
-        from preprocess import compute_curvature
-        curvatures = compute_curvature(verts)
-        
-        points_7 = np.concatenate([verts, normals, curvatures.reshape(-1, 1)], axis=1)
-        
-        # 2. Normalize and sample (4096 is the brother's n_sample)
-        sampled = random_sample(points_7, 4096)
-        sampled, _, centroid, scale = normalise(sampled, np.zeros((85, 3)))
-        
-        # 3. Predict
-        with torch.no_grad():
-            input_tensor = torch.tensor(sampled).unsqueeze(0).to(self.device)
-            pred_dict, _ = self.model(input_tensor)
-        
-        # 4. Denormalize
-        # Assuming pred_dict contains the left/right logic
-        left_pred = pred_dict['left'].squeeze(0).cpu().numpy() * scale + centroid
-        right_pred = pred_dict['right'].squeeze(0).cpu().numpy() * scale + centroid
-        
-        return left_pred, right_pred
+        curvature = compute_curvature(verts)
+
+        points_7 = np.concatenate(
+            [verts, normals, curvature.reshape(-1, 1)], axis=1
+        ).astype(np.float32)
+
+        left = self._predict_one_ear(points_7, "left")
+        right = self._predict_one_ear(points_7, "right")
+        return left, right
