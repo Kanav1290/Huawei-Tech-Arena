@@ -2,7 +2,6 @@ import os
 import glob
 import argparse
 import numpy as np
-import open3d as o3d
 from config import DATA_DIR, PROCESSED_DIR, VIS_DIR as CONFIG_VIS_DIR
 
 BASE_DIR = DATA_DIR
@@ -12,6 +11,12 @@ OUT_DIR  = PROCESSED_DIR
 VIS_DIR  = CONFIG_VIS_DIR
 
 N_LM = 85
+
+# Neighbourhood radius for the curvature feature, and how much extra margin to
+# keep around the crop while computing it (must exceed the radius, so that
+# cropped-region curvature equals whole-head curvature for every kept point).
+CURVATURE_RADIUS = 2.0
+CURVATURE_MARGIN = 5.0
 
 CONTOURS = {
     "outer_helix":   ("red",    slice(0,  25)),
@@ -46,24 +51,96 @@ def load_landmarks(path):
     return arr
 
 def compute_curvature(verts, radius=2.0):
-    pcd = o3d.geometry.PointCloud()
-    pcd.points = o3d.utility.Vector3dVector(verts)
-    pcd.estimate_covariances(search_param=o3d.geometry.KDTreeSearchParamRadius(radius=radius))
-    covariances = np.asarray(pcd.covariances)
-    w, _ = np.linalg.eigh(covariances)
-    sum_w = np.sum(w, axis=1)
-    sum_w[sum_w == 0] = 1e-6
+    """Surface variation: smallest eigenvalue of the local covariance over
+    their sum, for neighbours within `radius`.
+
+    Uses scipy rather than open3d's estimate_covariances, which segfaults with
+    no traceback on some platforms (seen on macOS/arm64 + open3d 0.18) and
+    would take the submission down with it. The ratio is invariant to how the
+    covariance is normalised, so this matches the previous values exactly.
+    """
+    from scipy.spatial import cKDTree
+
+    verts = np.ascontiguousarray(verts, dtype=np.float64)
+    n = len(verts)
+    tree = cKDTree(verts)
+
+    neighbours = tree.query_ball_point(verts, r=radius, workers=-1)
+    counts = np.fromiter((len(nb) for nb in neighbours), dtype=np.int64, count=n)
+    flat = np.fromiter((j for nb in neighbours for j in nb),
+                       dtype=np.int64, count=int(counts.sum()))
+    owner = np.repeat(np.arange(n, dtype=np.int64), counts)
+
+    safe_counts = np.maximum(counts, 1).astype(np.float64)
+    nb_pts = verts[flat]
+
+    # per-point mean and second moment of its neighbourhood
+    mean = np.empty((n, 3))
+    for a in range(3):
+        mean[:, a] = np.bincount(owner, weights=nb_pts[:, a], minlength=n)
+    mean /= safe_counts[:, None]
+
+    cov = np.empty((n, 3, 3))
+    for a in range(3):
+        for b in range(a, 3):
+            s = np.bincount(owner, weights=nb_pts[:, a] * nb_pts[:, b], minlength=n)
+            c = s / safe_counts - mean[:, a] * mean[:, b]
+            cov[:, a, b] = c
+            cov[:, b, a] = c
+
+    # rounding can push the smallest eigenvalue of a near-planar neighbourhood
+    # a hair below zero; the quantity is a non-negative ratio by definition
+    w = np.clip(np.linalg.eigvalsh(cov), 0.0, None)   # ascending, symmetric
+    sum_w = w.sum(axis=1)
+    sum_w[sum_w <= 0] = 1e-6
     curvature = w[:, 0] / sum_w
+    # points with a degenerate neighbourhood have no meaningful variation
+    curvature[counts < 3] = 0.0
     return curvature.astype(np.float32)
 
 def load_mesh(path):
+    # open3d is only needed to read .ply files off disk during preprocessing.
+    # estimator.py is handed an in-memory mesh instead, so keeping this import
+    # local means the submission never loads open3d at all.
+    import open3d as o3d
+
     mesh = o3d.io.read_triangle_mesh(path)
     if not mesh.has_vertex_normals():
         mesh.compute_vertex_normals()
-    verts      = np.asarray(mesh.vertices, dtype=np.float32)
-    normals    = np.asarray(mesh.vertex_normals, dtype=np.float32)
-    curvatures = compute_curvature(verts)
-    return verts, normals, curvatures
+    verts   = np.asarray(mesh.vertices, dtype=np.float32)
+    normals = np.asarray(mesh.vertex_normals, dtype=np.float32)
+    return verts, normals
+
+
+def bounds_mask(verts, bounds, margin=0.0):
+    x, y, z = verts[:, 0], verts[:, 1], verts[:, 2]
+    return (
+        (x >= bounds["x_min"] - margin) & (x <= bounds["x_max"] + margin) &
+        (y >= bounds["y_min"] - margin) & (y <= bounds["y_max"] + margin) &
+        (z >= bounds["z_min"] - margin) & (z <= bounds["z_max"] + margin)
+    )
+
+
+def crop_with_curvature(verts, normals, bounds):
+    """Crop to the ear box and attach per-point curvature, returning (M, 7).
+
+    Curvature is computed on a region CURVATURE_MARGIN larger than the final
+    crop. Because the neighbourhood radius is smaller than that margin, every
+    kept point still sees its complete neighbourhood, so the values are
+    identical to computing curvature on the whole head -- at a fraction of the
+    cost, since only the ear survives the crop anyway.
+    """
+    wide = bounds_mask(verts, bounds, margin=CURVATURE_MARGIN)
+    if wide.sum() < 3:
+        return np.zeros((0, 7), dtype=np.float32)
+
+    v_wide, n_wide = verts[wide], normals[wide]
+    curv = compute_curvature(v_wide, radius=CURVATURE_RADIUS)
+
+    keep = bounds_mask(v_wide, bounds, margin=0.0)
+    return np.concatenate(
+        [v_wide[keep], n_wide[keep], curv[keep].reshape(-1, 1)], axis=1
+    ).astype(np.float32)
 
 def compute_bounds(pad):
     return {
@@ -141,8 +218,8 @@ def visualise(sid, side, verts, landmarks, bounds, out_path):
     plt.savefig(out_path, dpi=120, bbox_inches="tight", facecolor=fig.get_facecolor())
     plt.close(fig)
 
-def process_one(sid, side, mesh_path, lm_path, bounds, n_sample):
-    verts, normals, curvatures = load_mesh(mesh_path)
+def process_one(sid, side, mesh_path, lm_path, bounds, n_sample, do_vis=True):
+    verts, normals = load_mesh(mesh_path)
     landmarks = load_landmarks(lm_path)
 
     if side == "right":
@@ -150,20 +227,18 @@ def process_one(sid, side, mesh_path, lm_path, bounds, n_sample):
         normals[:, 1]   *= -1
         landmarks[:, 1] *= -1
 
-    visualise(sid, side, verts, landmarks, bounds,
-              os.path.join(VIS_DIR, f"{sid}_{side}.png"))
+    if do_vis:
+        visualise(sid, side, verts, landmarks, bounds,
+                  os.path.join(VIS_DIR, f"{sid}_{side}.png"))
 
-    points_7 = np.concatenate([verts, normals, curvatures.reshape(-1, 1)], axis=1)
-    x, y, z  = verts[:, 0], verts[:, 1], verts[:, 2]
-    mask = (
-        (x >= bounds["x_min"]) & (x <= bounds["x_max"]) &
-        (y >= bounds["y_min"]) & (y <= bounds["y_max"]) &
-        (z >= bounds["z_min"]) & (z <= bounds["z_max"])
-    )
-    cropped = points_7[mask]
+    cropped = crop_with_curvature(verts, normals, bounds)
     if len(cropped) < 256:
         print(f"  [WARN] {sid} {side}: {len(cropped)} pts after crop, using Y>=0 fallback")
-        cropped = points_7[verts[:, 1] >= 0]
+        half = verts[:, 1] >= 0
+        curv = compute_curvature(verts[half], radius=CURVATURE_RADIUS)
+        cropped = np.concatenate(
+            [verts[half], normals[half], curv.reshape(-1, 1)], axis=1
+        ).astype(np.float32)
 
     sampled = random_sample(cropped, n_sample)
 
@@ -183,6 +258,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--n_sample", type=int,   default=32768)
     parser.add_argument("--pad",      type=float, default=5.0)
+    parser.add_argument("--no_vis",   action="store_true",
+                        help="Skip the per-ear PNG overlays (much faster).")
     args = parser.parse_args()
 
     bounds = compute_bounds(args.pad)
@@ -212,7 +289,8 @@ def main():
     failed = []
     for sid, side, mesh_path, lm_path in tqdm(items):
         try:
-            process_one(sid, side, mesh_path, lm_path, bounds, args.n_sample)
+            process_one(sid, side, mesh_path, lm_path, bounds, args.n_sample,
+                        do_vis=not args.no_vis)
         except Exception as e:
             print(f"\n[ERROR] {sid} {side}: {e}")
             failed.append((sid, side))

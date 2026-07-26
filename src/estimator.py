@@ -15,12 +15,21 @@ Predictions are then denormalised and the right ear is reflected back.
 from typing import Tuple
 
 import os
+import warnings
+
 import numpy as np
 import torch
 from trimesh import Trimesh
 
 from config import CKPT_DIR
-from preprocess import compute_curvature, compute_bounds, random_sample, normalise
+from preprocess import (
+    CURVATURE_RADIUS,
+    compute_bounds,
+    compute_curvature,
+    crop_with_curvature,
+    normalise,
+    random_sample,
+)
 
 # Landmark index ranges, in the order the challenge expects them stacked.
 CONTOUR_SLICES = [
@@ -74,31 +83,34 @@ class LandmarkExtractor:
                 pass
         return random_sample(points, n)
 
-    def _crop(self, verts: np.ndarray) -> np.ndarray:
-        b = self.bounds
-        x, y, z = verts[:, 0], verts[:, 1], verts[:, 2]
-        return (
-            (x >= b["x_min"]) & (x <= b["x_max"]) &
-            (y >= b["y_min"]) & (y <= b["y_max"]) &
-            (z >= b["z_min"]) & (z <= b["z_max"])
-        )
-
     @torch.no_grad()
-    def _predict_one_ear(self, points_7: np.ndarray, side: str) -> np.ndarray:
-        """points_7: (N, 7) full-head [xyz, normals, curvature] in mm.
+    def _predict_one_ear(self, verts: np.ndarray, normals: np.ndarray,
+                         side: str) -> np.ndarray:
+        """verts/normals: (N, 3) full-head arrays in mm.
         Returns (85, 3) landmarks in the original mesh frame."""
-        pts = points_7.copy()
+        v, n = verts.copy(), normals.copy()
 
         # Right ears are canonicalised into the left ear's half-space so a
         # single model handles both; predictions get reflected back at the end.
         if side == "right":
-            pts[:, 1] *= -1
-            pts[:, 4] *= -1
+            v[:, 1] *= -1
+            n[:, 1] *= -1
 
-        mask = self._crop(pts[:, :3])
-        cropped = pts[mask]
+        # same crop + curvature contract the training data was built with
+        cropped = crop_with_curvature(v, n, self.bounds)
         if len(cropped) < 256:
-            cropped = pts[pts[:, 1] >= 0]
+            # Across all 400 training ears the tightest landmark sat ~10mm
+            # inside this box, so this should not fire -- but a hidden subject
+            # outside it must still return something rather than fail the run.
+            warnings.warn(
+                f"{side} ear: only {len(cropped)} points inside the crop box; "
+                "falling back to the whole half-head. Prediction will be poor."
+            )
+            half = v[:, 1] >= 0
+            curv = compute_curvature(v[half], radius=CURVATURE_RADIUS)
+            cropped = np.concatenate(
+                [v[half], n[half], curv.reshape(-1, 1)], axis=1
+            ).astype(np.float32)
 
         sampled = random_sample(cropped, PRESAMPLE)
         sampled = self._subsample(sampled, self.n_sample)
@@ -122,12 +134,7 @@ class LandmarkExtractor:
         """Returns (left_landmarks, right_landmarks), each (85, 3) in mm."""
         verts = np.asarray(mesh.vertices, dtype=np.float32)
         normals = np.asarray(mesh.vertex_normals, dtype=np.float32)
-        curvature = compute_curvature(verts)
 
-        points_7 = np.concatenate(
-            [verts, normals, curvature.reshape(-1, 1)], axis=1
-        ).astype(np.float32)
-
-        left = self._predict_one_ear(points_7, "left")
-        right = self._predict_one_ear(points_7, "right")
+        left = self._predict_one_ear(verts, normals, "left")
+        right = self._predict_one_ear(verts, normals, "right")
         return left, right
