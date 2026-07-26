@@ -1,4 +1,4 @@
-.PHONY: help venv setup stats preprocess train evaluate clean
+.PHONY: help venv setup stats preprocess train evaluate dump fuse clean
 
 # Default variables
 PYTHON = python3
@@ -36,6 +36,17 @@ train:
 
 evaluate:
 	$(VENV_BIN)/python src/evaluate.py
+
+# Fuse two backbones. Dump each model's predictions on BOTH splits first:
+#   make dump CKPT=checkpoints/pn2.pt  TAG=pointnet2
+#   make dump CKPT=checkpoints/ptv3.pt TAG=ptv3
+#   make fuse TAGS="pointnet2 ptv3"
+dump:
+	$(VENV_BIN)/python src/evaluate.py --checkpoint $(CKPT) --tag $(TAG) --split val
+	$(VENV_BIN)/python src/evaluate.py --checkpoint $(CKPT) --tag $(TAG) --split test
+
+fuse:
+	$(VENV_BIN)/python src/fusion.py --tags $(TAGS)
 
 clean:
 	find . -type d -name "__pycache__" -exec rm -rf {} +

@@ -103,6 +103,11 @@ def main():
     parser.add_argument("--backbone",      type=str,   default="pointnet2",
                         choices=["pointnet2", "ptv3"],
                         help="Which backbone to use")
+    parser.add_argument("--augment",       type=str,   default="mild",
+                        choices=["mild", "strong"],
+                        help="Training augmentation. 'strong' adds full 3D "
+                             "rotation, anisotropic scale, translation, "
+                             "feature jitter and occlusion.")
     parser.add_argument("--early_stop_patience_checks", type=int,   default=20,
                         help="Stop after this many val checks (x val_every "
                              "epochs) with no improvement >= min_delta")
@@ -131,7 +136,7 @@ def main():
         }, f, indent=2)
     print(f"Split saved to {SPLIT_FILE}")
 
-    trn_set = PinnaDataset(trn_ids, n_sample=args.n_sample, augment=True)
+    trn_set = PinnaDataset(trn_ids, n_sample=args.n_sample, augment=args.augment)
     val_set = PinnaDataset(val_ids, n_sample=args.n_sample, augment=False)
 
     trn_loader = DataLoader(

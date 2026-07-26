@@ -82,8 +82,42 @@ Use conda on the cluster to create the environment[cite: 1]:
 
 ---
 
-## 🌉 5. How Submission Works (`estimator.py`)
+## 🔀 5. Fusing Two Backbones (`fusion.py`)
+
+PointNet++ and PTv3 win different contours, so combining them beats either
+alone. Dump each model's predictions on **both** splits, then fuse:
+
+```bash
+make dump CKPT=checkpoints/pn2.pt  TAG=pointnet2
+make dump CKPT=checkpoints/ptv3.pt TAG=ptv3
+make fuse TAGS="pointnet2 ptv3"
+```
+
+Weights are fitted per (contour, axis) on the **validation** split, frozen, and
+applied once to test. Do not fit on test — the reported number stops meaning
+anything if you do. See [RESULTS.md](RESULTS.md) for the measured numbers.
+
+Note `--smoothing` now defaults to `0.0`: B-spline smoothing made every run
+measured so far worse (PTv3 went 1.429mm → 2.232mm).
+
+---
+
+## 🌉 6. How Submission Works (`estimator.py`)
 
 The Huawei evaluation server does not use our training or dataset scripts. It passes a raw in-memory 3D mesh directly to our code. 
 
-To handle this, we built `src/estimator.py`. When we submit, the Huawei server calls `LandmarkExtractor.extract()`. This script intercepts the raw mesh, runs our local preprocessing logic on the fly, passes the formatted data to our trained PointNet++ checkpoint, and denormalizes the output back to real-world coordinates.
+To handle this, we built `src/estimator.py`. When we submit, the Huawei server calls `LandmarkExtractor.extract()`. This script intercepts the raw mesh, runs our local preprocessing logic on the fly, passes the formatted data to our trained checkpoint, and denormalizes the output back to real-world coordinates.
+
+It reuses the preprocessing functions from `preprocess.py` directly rather than
+reimplementing them, so the inference path cannot drift from the training
+contract. Verified on a real mesh: it recovers the same centroid and scale as
+the stored training `.npz` for the same subject.
+
+The backbone is read from the checkpoint, so the same file serves either model.
+Two things worth knowing when choosing what to submit:
+
+* **PTv3 needs no compiled extensions.** PointNet++ requires `pointnet2_ops`
+  to build on the evaluation server; if that is a risk, PTv3 is the safer
+  submission at near-identical accuracy.
+* The inference path imports neither `open3d` nor `matplotlib` — only numpy,
+  scipy, torch and trimesh.

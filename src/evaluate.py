@@ -252,9 +252,18 @@ def main():
     parser.add_argument("--checkpoint", type=str,
                         default=os.path.join(CKPT_DIR, "best_model.pt"))
     parser.add_argument("--n_vis",    type=int,   default=15)
-    parser.add_argument("--smoothing", type=float, default=0.5,
-                        help="B-spline smoothing factor. 0=no smoothing. "
-                             "Try 0.5 (gentle) to 2.0 (aggressive).")
+    parser.add_argument("--smoothing", type=float, default=0.0,
+                        help="B-spline smoothing factor. 0=no smoothing "
+                             "(default: it has hurt every run measured so far, "
+                             "e.g. PTv3 1.429mm -> 2.232mm). Try 0.5-2.0 to "
+                             "re-check on a new model.")
+    parser.add_argument("--split", type=str, default="test",
+                        choices=["train", "val", "test"],
+                        help="Which split to evaluate. Fit anything (e.g. fusion "
+                             "weights) on val, and only touch test once.")
+    parser.add_argument("--tag", type=str, default=None,
+                        help="Name for the prediction dump, e.g. 'ptv3'. "
+                             "Defaults to the checkpoint's backbone.")
     args = parser.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -264,8 +273,8 @@ def main():
 
     with open(SPLIT_FILE) as f:
         split = json.load(f)
-    test_ids = split["test"]
-    print(f"Test set: {len(test_ids)} subjects (held out during training)")
+    test_ids = split[args.split]
+    print(f"{args.split} set: {len(test_ids)} subjects")
     print(f"Subjects: {test_ids}")
 
     ckpt = torch.load(args.checkpoint, map_location=device)
@@ -292,6 +301,28 @@ def main():
     all_raw, all_smooth, per_contour_raw, per_contour_smooth, per_subject_results = run_test(
         model, test_loader, device, n_sample, smoothing=args.smoothing
     )
+
+    # ---- dump raw predictions so fusion.py can combine backbones ----
+    tag = args.tag or backbone
+    ear_ids = [os.path.basename(p).replace(".npz", "") for p in test_set.items]
+
+    def _flatten(d):
+        """{contour: (n_pts, 3)} -> (85, 3) in canonical landmark order."""
+        out = np.empty((85, 3), dtype=np.float32)
+        for name, sl in CONTOUR_SLICES.items():
+            out[sl] = d[name]
+        return out
+
+    preds = np.stack([_flatten(r["pred_raw"]) for r in per_subject_results])
+    gts   = np.stack([_flatten(r["gt"])       for r in per_subject_results])
+    dump_path = os.path.join(RESULTS_DIR, f"predictions_{tag}_{args.split}.npz")
+    np.savez_compressed(
+        dump_path,
+        preds=preds, gts=gts, ear_ids=np.array(ear_ids),
+        backbone=backbone, checkpoint=args.checkpoint,
+        epoch=ckpt["epoch"], split=args.split,
+    )
+    print(f"\nPredictions dumped to: {dump_path}  {preds.shape}")
 
     # ---- print results: raw ----
     print(f"\n=== RAW Model Output ({len(test_ids)} subjects, "
@@ -357,9 +388,11 @@ def main():
             "threshold_accuracy_pct": {str(t): float((all_smooth <= t).mean()*100) for t in THRESHOLDS_MM},
         },
     }
-    with open(os.path.join(RESULTS_DIR, "test_results.json"), "w") as f:
+    # tagged so evaluating a second backbone does not overwrite the first
+    stats_path = os.path.join(RESULTS_DIR, f"results_{tag}_{args.split}.json")
+    with open(stats_path, "w") as f:
         json.dump(results, f, indent=2)
-    print(f"\nStats saved to: {os.path.join(RESULTS_DIR, 'test_results.json')}")
+    print(f"\nStats saved to: {stats_path}")
 
     # ---- visualisations ----
     print(f"\nSaving visualisations...")
@@ -376,7 +409,7 @@ def main():
     for i in range(n_vis):
         visualise_prediction(
             i, per_subject_results[i],
-            os.path.join(RESULTS_DIR, f"test_subject_{i:02d}.png")
+            os.path.join(RESULTS_DIR, f"{tag}_{args.split}_subject_{i:02d}.png")
         )
 
     print(f"Visualisations saved to: {RESULTS_DIR}")
