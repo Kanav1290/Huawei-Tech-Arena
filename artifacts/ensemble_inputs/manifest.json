@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "updated": "2026-08-19",
+  "coordinate_frame": "original mesh frame, millimetres",
+  "semantic_key": [
+    "subject_id",
+    "side",
+    "landmark_index"
+  ],
+  "unet_xz": {
+    "status": "ready",
+    "checkpoint_repository_status": "external_not_committed",
+    "checkpoint": "../hybrid_pointnet_unet_run_2026-07-23/checkpoints_2d/best_model.pt",
+    "checkpoint_sha256": "cfc6a16b2402c629f23784795c4f8671fd561a875c09f215384639bf73597b95",
+    "predictions": "unet_xz_predictions.csv",
+    "predictions_sha256": "227dadd6a2adccc1bed8391e30cdd75ceacdcd54061c932e8565321718ade29f",
+    "subjects": 200,
+    "ears": 400,
+    "landmarks": 34000,
+    "ground_truth_used": false
+  },
+  "pointnet_xyz": {
+    "code_status": "ready",
+    "checkpoint_status": "ready",
+    "checkpoint_repository_status": "external_not_committed",
+    "checkpoint": "../hybrid_pointnet_unet_run_2026-07-23/checkpoints/best_model.pt",
+    "checkpoint_sha256": "4976b6cb1a692c686e4cdfaeb41f210503262db978c2fc4f7ed88e8a9921abb2",
+    "predictions_status": "pending_linux_cuda_inference",
+    "expected_predictions": "pointnet_predictions.csv"
+  },
+  "ptv3_xyz": {
+    "code_status": "ready",
+    "artifact_status": "missing_pinna_finetuned_checkpoint",
+    "expected_checkpoint": "../ptv3_pinna_run/best_model.pt",
+    "expected_split": "../ptv3_pinna_run/split.json",
+    "expected_predictions": "ptv3_predictions.csv"
+  },
+  "fusion": {
+    "code_status": "ready",
+    "weights_status": "pending_ptv3_validation_predictions",
+    "models": [
+      "pointnet2",
+      "ptv3_finetune",
+      "residual_unet_2d"
+    ],
+    "numerical_three_model_result_available": false,
+    "documentation": "../../ENSEMBLE_INTEGRATION.md"
+  },
+  "verification": {
+    "unit_tests_passed": 45,
+    "integration_smoke_landmarks": 2550,
+    "integration_smoke_max_coordinate_difference_mm": 1.5e-14,
+    "integration_smoke_used_real_ptv3_checkpoint": false,
+    "note": "PointNet++ was duplicated as the PTv3 stream for plumbing verification only"
+  }
+}

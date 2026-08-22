@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "canonical_bbox_min": [
+    -50.393624737057785,
+    42.09805422741921,
+    -48.01140440799
+  ],
+  "canonical_bbox_max": [
+    24.290860714530115,
+    117.76414408,
+    54.67558853308999
+  ],
+  "image_size": [
+    352,
+    256
+  ],
+  "splat_radius": 1,
+  "landmark_count": 85,
+  "depth_mode": "max",
+  "canonicalize_right_y": true,
+  "channels": [
+    "depth_normalized",
+    "valid_mask"
+  ]
+}

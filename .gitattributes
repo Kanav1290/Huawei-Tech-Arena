@@ -1,0 +1,2 @@
+# Preserve generated prediction artifacts byte-for-byte so recorded hashes stay valid.
+artifacts/ensemble_inputs/*.csv binary

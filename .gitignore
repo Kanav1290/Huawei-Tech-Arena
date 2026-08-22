@@ -1,0 +1,62 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# Virtual environments
+.env
+.venv/
+.venv-*/
+venv/
+huawei_comp/
+
+# Editors and operating systems
+.claude/
+.idea/
+.vscode/
+.DS_Store
+*.ipynb_checkpoints/
+
+# Historical notebook material and cluster-specific wrappers are not part of
+# the portable ensemble branch.
+Example_notebook_data/.gitignore
+Example_notebook_data/README.md
+Example_notebook_data/getting_started.ipynb
+Example_notebook_data/img/
+Example_notebook_data/outputs/
+Example_notebook_data/reports/
+Example_notebook_data/test_scripts/
+Example_notebook_data/tests/
+pipeline/*.pdf
+pipeline/*.sh
+pipeline_2d/*.sh
+ptv3_finetune_pipeline/*.sh
+
+# Competition data and generated datasets
+Data/
+data/
+2026*Munich*Datas/
+artifacts/projection_dataset_v1/
+artifacts/2_5d_dataset_contract_v1/
+
+# Third-party repositories are installed separately at pinned revisions
+ptv3_finetune_pipeline/Pointcept/
+ptv3_finetune_pipeline/Pointnet2_PyTorch/
+
+# Model binaries and generated ensemble outputs
+*.pt
+*.pth
+artifacts/ensemble_tuning/
+artifacts/ensemble_weights/
+artifacts/ensemble_outputs/
+artifacts/ensemble_inputs/pointnet_predictions.csv
+artifacts/ensemble_inputs/ptv3_predictions.csv
+
+# Runtime output
+logs/
+*.out
+*.err
+*.tmp
