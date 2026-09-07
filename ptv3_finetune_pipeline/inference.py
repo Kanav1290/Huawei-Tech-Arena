@@ -96,9 +96,15 @@ def load_ptv3_inference_bundle(
         in_channels=4,
         heatmap_temp=heatmap_temperature,
         grid_size=float(args.get("ptv3_grid_size", 0.01)),
-        drop_path=0.1,
+        drop_path=float(args.get("ptv3_drop_path", 0.1)),
     ).to(resolved_device)
     model.load_state_dict(checkpoint["model_state"])
+
+    # Serialization-order shuffling is training augmentation, not deployment behaviour.
+    # PTv3 stores independent shuffle flags on the backbone and pooling layers.
+    for module in model.modules():
+        if hasattr(module, "shuffle_orders"):
+            module.shuffle_orders = False
     model.eval()
 
     return Ptv3InferenceBundle(
@@ -270,3 +276,4 @@ def predict_ptv3_dataset_rows(
             )
         )
     return rows
+
