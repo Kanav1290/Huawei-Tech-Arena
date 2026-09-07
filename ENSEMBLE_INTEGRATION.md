@@ -24,21 +24,24 @@ be global or contour-specific. A model may receive zero weight when it does
 not help validation performance. Ground truth is used only by the separate
 validation tuner and is never read during deployment.
 
-The software path is complete. A numerical three-model result cannot yet be
-reported because this checkout does not contain a pinna-finetuned PTv3
-checkpoint. The S3DIS checkpoint under Pointcept is generic pretraining and
-does not contain the trained 85-landmark heads.
+The software and numerical evaluation paths are complete. An archived run
+using frozen global weights achieved `1.260417 mm` mean 3D test error across
+15 held-out subjects, compared with `1.323162 mm` for PointNet++ and
+`1.403490 mm` for PTv3. This is a `4.74%` improvement over the best individual
+model on that split.
 
-## Artifact Inventory
+The archived predictions were generated before the final fixed-order PTv3
+inference change. Disabling all PTv3 serialization and pooling shuffle flags
+reduced repeated one-mesh cross-process variation to `0.000802 mm` mean 3D
+displacement, but full-dataset regeneration and fusion retuning remain
+pending. Treat `1.260417 mm` as the original benchmark rather than the final
+fixed-order reproducibility result.
 
-- External PointNet++ checkpoint, epoch 195, saved validation MED `1.329 mm`
-  (not committed to Git):
-  `artifacts/hybrid_pointnet_unet_run_2026-07-23/checkpoints/best_model.pt`
-- External U-Net checkpoint, epoch 38 (not committed to Git):
-  `artifacts/hybrid_pointnet_unet_run_2026-07-23/checkpoints_2d/best_model.pt`
-- Included shared PointNet++/U-Net split:
-  `artifacts/hybrid_pointnet_unet_run_2026-07-23/checkpoints/split.json`
-- Included full 200-subject U-Net predictions:
+## Repository And External Artifacts
+
+The repository contains:
+
+- Full 200-subject U-Net predictions:
   `artifacts/ensemble_inputs/unet_xz_predictions.csv`
 - PointNet++ label-free adapter:
   `pipeline/inference.py` and `pipeline/infer_dataset.py`
@@ -47,21 +50,28 @@ does not contain the trained 85-landmark heads.
   `ptv3_finetune_pipeline/infer_dataset.py`
 - Three-model tuning and deployment:
   `pipeline_2d/ensemble_three.py`
+- One-command three-model inference:
+  `pipeline_2d/infer_ensemble.py`
 - Validation-only label attachment:
   `pipeline_2d/attach_ground_truth.py`
 
-Still required for a real three-model result:
+The following trained and generated artifacts are deliberately not committed
+to Git and must be restored from the checksum-verified experiment archive:
 
-1. A pinna-finetuned PTv3 `best_model.pt` produced with
-   `backbone=ptv3_finetune`.
-2. Its matching `split.json`.
-3. Fresh full-dataset PointNet++ and PTv3 label-free prediction CSVs.
-4. Three-model weights tuned on a validation split unseen by all three models.
+```text
+checkpoints/best_model.pt
+checkpoints/split.json
+checkpoints_2d/best_model.pt
+checkpoints_ptv3/latest/ptv3_best_model.pt
+checkpoints_ptv3/latest/ptv3_config.json
+checkpoints_ptv3/latest/split.json
+artifacts/ensemble_weights/pointnet_ptv3_unet_global_frozen.json
+```
 
-Checkpoint hashes are recorded in
-`artifacts/ensemble_inputs/manifest.json`. Obtain the external model files
-from the team artifact store and place them at the paths above before running
-model inference.
+The external archive also preserves model prediction CSVs, validation-only
+labelled CSVs, environment exports, logs, source snapshots, metrics, and
+SHA-256 checksums. Repository metadata is recorded in
+`artifacts/ensemble_inputs/manifest.json`.
 
 ## Coordinate And Row Contract
 
@@ -100,8 +110,8 @@ This stage runs locally on Apple MPS or on a cloud GPU and needs meshes only:
 
 ```bash
 python -m pipeline_2d.infer_dataset \
-  --checkpoint artifacts/hybrid_pointnet_unet_run_2026-07-23/checkpoints_2d/best_model.pt \
-  --mesh-dir 2026_Munich_Tech_Arena_Datas/mesh \
+  --checkpoint /path/to/checkpoints_2d/best_model.pt \
+  --mesh-dir /path/to/mesh \
   --output artifacts/ensemble_inputs/unet_xz_predictions.csv \
   --device mps
 ```
@@ -116,8 +126,8 @@ extension and Open3D:
 
 ```bash
 python -m pipeline.infer_dataset \
-  --checkpoint artifacts/hybrid_pointnet_unet_run_2026-07-23/checkpoints/best_model.pt \
-  --mesh-dir 2026_Munich_Tech_Arena_Datas/mesh \
+  --checkpoint /path/to/checkpoints/best_model.pt \
+  --mesh-dir /path/to/mesh \
   --output artifacts/ensemble_inputs/pointnet_predictions.csv \
   --device cuda
 ```
@@ -133,16 +143,17 @@ Run PTv3 on Linux CUDA with Pointcept, `spconv`, Open3D, and
 
 ```bash
 python -m ptv3_finetune_pipeline.infer_dataset \
-  --checkpoint artifacts/ptv3_pinna_run/best_model.pt \
-  --mesh-dir 2026_Munich_Tech_Arena_Datas/mesh \
+  --checkpoint /path/to/checkpoints_ptv3/latest/ptv3_best_model.pt \
+  --mesh-dir /path/to/mesh \
   --output artifacts/ensemble_inputs/ptv3_predictions.csv \
   --device cuda
 ```
 
 Both 3D adapters use vertex XYZ, normals, 2 mm curvature, the fixed ear crop
-with 5 mm padding, a deterministic 32,768-point pre-sample, point-cloud
-normalization, and CUDA farthest-point sampling to each checkpoint's
-`n_sample` value.
+with 5 mm padding, a seeded 32,768-point pre-sample, point-cloud normalization,
+and CUDA farthest-point sampling to each checkpoint's `n_sample` value. PTv3
+inference disables serialization-order shuffling on the backbone and every
+pooling layer while leaving the training augmentation unchanged.
 
 ## 4. Confirm A Common Split
 
@@ -153,8 +164,8 @@ split is identical before tuning:
 ```bash
 python -c '
 import json
-a = json.load(open("artifacts/hybrid_pointnet_unet_run_2026-07-23/checkpoints/split.json"))
-b = json.load(open("artifacts/ptv3_pinna_run/split.json"))
+a = json.load(open("/path/to/checkpoints/split.json"))
+b = json.load(open("/path/to/checkpoints_ptv3/latest/split.json"))
 for name in ("train", "val", "test"):
     print(name, set(a[name]) == set(b[name]), len(a[name]), len(b[name]))
 '
@@ -172,22 +183,22 @@ from inference and must not be used in deployment:
 ```bash
 python -m pipeline_2d.attach_ground_truth \
   --predictions artifacts/ensemble_inputs/pointnet_predictions.csv \
-  --landmark-dir 2026_Munich_Tech_Arena_Datas/landmarks \
-  --split-file artifacts/ptv3_pinna_run/split.json \
+  --landmark-dir /path/to/landmarks \
+  --split-file /path/to/checkpoints_ptv3/latest/split.json \
   --split val \
   --output artifacts/ensemble_tuning/pointnet_val_labelled.csv
 
 python -m pipeline_2d.attach_ground_truth \
   --predictions artifacts/ensemble_inputs/ptv3_predictions.csv \
-  --landmark-dir 2026_Munich_Tech_Arena_Datas/landmarks \
-  --split-file artifacts/ptv3_pinna_run/split.json \
+  --landmark-dir /path/to/landmarks \
+  --split-file /path/to/checkpoints_ptv3/latest/split.json \
   --split val \
   --output artifacts/ensemble_tuning/ptv3_val_labelled.csv
 
 python -m pipeline_2d.attach_ground_truth \
   --predictions artifacts/ensemble_inputs/unet_xz_predictions.csv \
-  --landmark-dir 2026_Munich_Tech_Arena_Datas/landmarks \
-  --split-file artifacts/ptv3_pinna_run/split.json \
+  --landmark-dir /path/to/landmarks \
+  --split-file /path/to/checkpoints_ptv3/latest/split.json \
   --split val \
   --output artifacts/ensemble_tuning/unet_val_labelled.csv
 ```
@@ -216,12 +227,37 @@ python -m pipeline_2d.ensemble_three apply \
   --pointnet artifacts/ensemble_inputs/pointnet_predictions.csv \
   --ptv3 artifacts/ensemble_inputs/ptv3_predictions.csv \
   --unet artifacts/ensemble_inputs/unet_xz_predictions.csv \
-  --weights artifacts/ensemble_weights/pointnet_ptv3_unet.json \
+  --weights /path/to/pointnet_ptv3_unet_global_frozen.json \
   --output artifacts/ensemble_outputs/pointnet_ptv3_unet_landmarks.csv
 ```
 
 The final CSV contains fused XYZ, every source coordinate, selected weights,
 model identities, and confidences for traceability. It has no `gt_*` columns.
+
+## 8. Run Everything With One Command
+
+On a CUDA host, the deployment wrapper generates all three model inputs and
+applies frozen weights. PointNet++ and U-Net may share an environment, while
+PTv3 can use its separate dependency environment:
+
+```bash
+python -m pipeline_2d.infer_ensemble \
+  --mesh-dir /path/to/mesh \
+  --pointnet-checkpoint /path/to/checkpoints/best_model.pt \
+  --ptv3-checkpoint /path/to/checkpoints_ptv3/latest/ptv3_best_model.pt \
+  --unet-checkpoint /path/to/checkpoints_2d/best_model.pt \
+  --weights /path/to/pointnet_ptv3_unet_global_frozen.json \
+  --pointnet-python /path/to/pinna/bin/python \
+  --ptv3-python /path/to/pinna_ptv3/bin/python \
+  --unet-python /path/to/pinna/bin/python \
+  --output artifacts/deployment/pointnet_ptv3_unet_predictions.csv \
+  --dry-run
+```
+
+Review the printed plan, then remove `--dry-run` to launch inference. The
+wrapper retains intermediate model outputs, writes a JSON run summary, and
+only replaces the final output after validating every expected semantic key
+and confirming that no ground-truth fields are present.
 
 ## Performance-Sensitive Decisions
 
@@ -240,6 +276,9 @@ model identities, and confidences for traceability. It has no `gt_*` columns.
    the three models' confidence scales are not calibrated against one another.
 6. Do not apply the old B-spline smoothing. It worsened the archived baseline
    from `1.359 mm` to `2.264 mm`.
+7. Keep PTv3 inference shuffling disabled recursively. Fixed input ordering
+   removes the large stochastic component, although sparse CUDA operations may
+   still differ by a few thousandths of a millimetre between processes.
 
 ## Two-Model Fallbacks
 
@@ -260,9 +299,15 @@ python -m unittest discover -s ptv3_finetune_pipeline/tests -p 'test_*.py' -v
 PointNet++ and PTv3 unit tests use fake models and avoid CUDA imports. Real
 checkpoint inference for both 3D models requires Linux CUDA.
 
-For an integration-only smoke check, the archived PointNet++ stream was used
-for both 3D inputs because the real PTv3 task checkpoint is absent. Tuning and
-deployment processed all 2,550 held-out landmarks, the output contained no
-ground-truth columns, and coordinates matched the archived PointNet++/U-Net
-fusion within `1.5e-14 mm`. This validates plumbing only; it is not a PTv3
-performance result.
+The 53 lightweight tests comprise 5 PointNet++ tests, 41 U-Net/ensemble tests,
+and 7 PTv3 tests. A real one-mesh wrapper smoke run produced all 170 expected
+landmarks without reading ground truth.
+
+The archived frozen ensemble processed all 2,550 held-out test landmarks and
+achieved `1.260417 mm`, improving on PointNet++ by `0.062746 mm` (`4.74%`) and
+on PTv3 by `0.143074 mm` (`10.19%`). It beat PointNet++ on 11 of 15 test
+subjects. The subject-bootstrap 95% interval versus PointNet++ was
+`[-0.003708, 0.117068] mm`, so the improvement is promising but not
+statistically conclusive. Regenerate PTv3 predictions with the fixed-order
+inference path and retune only on validation data before reporting a final
+reproducibility benchmark.

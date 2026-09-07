@@ -13,15 +13,18 @@ data contract, inference commands, tuning procedure, and current limitations.
 
 ## Current Status
 
-- PointNet++, U-Net, PTv3 adapters, and three-model fusion are implemented.
-- All 45 lightweight unit tests pass without loading CUDA models.
-- The shared PointNet++/U-Net split and full label-free U-Net predictions are
-  included.
-- Trained PointNet++ and U-Net checkpoints are external artifacts and are
-  identified by SHA-256 checksums in
-  `artifacts/ensemble_inputs/manifest.json`.
-- A pinna-finetuned PTv3 checkpoint is still required for a genuine
-  three-model evaluation.
+- Label-free PointNet++, PTv3, and U-Net inference adapters are implemented.
+- A one-command wrapper runs all three models and applies frozen fusion weights.
+- All 53 lightweight unit tests pass.
+- An archived experiment achieved `1.260417 mm` mean test error, improving on
+  PointNet++ (`1.323162 mm`) by `4.74%`.
+- Checkpoints, generated predictions, and the experiment archive are external
+  artifacts and are not committed to Git.
+- PTv3 inference now reconstructs the training configuration and disables
+  serialization-order shuffling during inference.
+- Full-dataset PTv3 regeneration and fusion retuning with the fixed-order
+  inference path remain pending. The archived score should therefore be
+  described as the original benchmark, not the final reproducibility result.
 
 ## Verification
 

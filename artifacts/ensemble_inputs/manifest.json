@@ -1,56 +1,114 @@
 {
-  "schema_version": 1,
-  "updated": "2026-08-19",
+  "schema_version": 2,
+  "updated": "2026-09-07",
   "coordinate_frame": "original mesh frame, millimetres",
   "semantic_key": [
     "subject_id",
     "side",
     "landmark_index"
   ],
+  "path_basis": "repository root or restored external archive root",
+  "external_archive": {
+    "name": "three_model_ensemble_run_2026-09-06",
+    "repository_status": "external_not_committed",
+    "checksum_status": "verified",
+    "archived_run_date": "2026-09-06"
+  },
   "unet_xz": {
-    "status": "ready",
-    "checkpoint_repository_status": "external_not_committed",
-    "checkpoint": "../hybrid_pointnet_unet_run_2026-07-23/checkpoints_2d/best_model.pt",
+    "code_status": "ready",
+    "checkpoint_status": "external_archived",
+    "checkpoint": "checkpoints_2d/best_model.pt",
     "checkpoint_sha256": "cfc6a16b2402c629f23784795c4f8671fd561a875c09f215384639bf73597b95",
-    "predictions": "unet_xz_predictions.csv",
+    "checkpoint_epoch": 38,
+    "predictions_status": "ready_committed",
+    "predictions": "artifacts/ensemble_inputs/unet_xz_predictions.csv",
     "predictions_sha256": "227dadd6a2adccc1bed8391e30cdd75ceacdcd54061c932e8565321718ade29f",
+    "subjects": 200,
+    "ears": 400,
+    "landmarks": 34000,
+    "predicted_axes": [
+      "x",
+      "z"
+    ],
+    "ground_truth_used": false
+  },
+  "pointnet_xyz": {
+    "code_status": "ready",
+    "checkpoint_status": "external_archived",
+    "checkpoint": "checkpoints/best_model.pt",
+    "checkpoint_sha256": "4976b6cb1a692c686e4cdfaeb41f210503262db978c2fc4f7ed88e8a9921abb2",
+    "checkpoint_epoch": 195,
+    "checkpoint_validation_med_mm": 1.3292140167834712,
+    "split": "checkpoints/split.json",
+    "split_sha256": "b86addec4dae96b6aacb57af24058573f61db50c58beb0373fdc1475aefa1982",
+    "predictions_status": "external_archived",
+    "predictions": "artifacts/ensemble_inputs/pointnet_predictions.csv",
+    "predictions_sha256": "1315939ddeac4da9de1a4e577cf85f429c4246e1c118b8d1cc60c2717d817c59",
     "subjects": 200,
     "ears": 400,
     "landmarks": 34000,
     "ground_truth_used": false
   },
-  "pointnet_xyz": {
-    "code_status": "ready",
-    "checkpoint_status": "ready",
-    "checkpoint_repository_status": "external_not_committed",
-    "checkpoint": "../hybrid_pointnet_unet_run_2026-07-23/checkpoints/best_model.pt",
-    "checkpoint_sha256": "4976b6cb1a692c686e4cdfaeb41f210503262db978c2fc4f7ed88e8a9921abb2",
-    "predictions_status": "pending_linux_cuda_inference",
-    "expected_predictions": "pointnet_predictions.csv"
-  },
   "ptv3_xyz": {
     "code_status": "ready",
-    "artifact_status": "missing_pinna_finetuned_checkpoint",
-    "expected_checkpoint": "../ptv3_pinna_run/best_model.pt",
-    "expected_split": "../ptv3_pinna_run/split.json",
-    "expected_predictions": "ptv3_predictions.csv"
+    "checkpoint_status": "external_archived",
+    "checkpoint": "checkpoints_ptv3/latest/ptv3_best_model.pt",
+    "checkpoint_sha256": "9b6f3586ce0e0db5d74a05d843dc23950a9950224c868fa56a37bdbe78b43bd2",
+    "checkpoint_epoch": 74,
+    "checkpoint_validation_med_mm": 1.2943319208481732,
+    "configuration": "checkpoints_ptv3/latest/ptv3_config.json",
+    "configuration_sha256": "dc970b6522ac5d6daf4a59769e2f34ea1ecffa7b8747bf393fc89098024938bc",
+    "split": "checkpoints_ptv3/latest/split.json",
+    "split_sha256": "b86addec4dae96b6aacb57af24058573f61db50c58beb0373fdc1475aefa1982",
+    "predictions_status": "external_archived_pre_fixed_order",
+    "predictions": "artifacts/ensemble_inputs/ptv3_predictions.csv",
+    "predictions_sha256": "8a9c08bf64979dc7809d9795c10d84ad662dfb0be402169c2f0e9a3e24e361ee",
+    "subjects": 200,
+    "ears": 400,
+    "landmarks": 34000,
+    "ground_truth_used": false,
+    "fixed_order_inference": "implemented",
+    "fixed_order_full_dataset_regeneration": "pending"
   },
   "fusion": {
     "code_status": "ready",
-    "weights_status": "pending_ptv3_validation_predictions",
+    "wrapper_status": "ready",
+    "weights_status": "external_archived_frozen",
+    "weights": "artifacts/ensemble_weights/pointnet_ptv3_unet_global_frozen.json",
+    "weights_sha256": "2bfa898d5556f4380a78178f60e645c463d0eb7fb435a7a7db8e71bea0b64742",
+    "selection_split": "validation",
+    "mode": "global",
     "models": [
       "pointnet2",
       "ptv3_finetune",
       "residual_unet_2d"
     ],
-    "numerical_three_model_result_available": false,
-    "documentation": "../../ENSEMBLE_INTEGRATION.md"
+    "numerical_three_model_result_available": true,
+    "archived_test_subjects": 15,
+    "archived_test_landmarks": 2550,
+    "archived_test_mean_3d_error_mm": 1.2604168047626474,
+    "archived_pointnet_mean_3d_error_mm": 1.323162496827665,
+    "archived_ptv3_mean_3d_error_mm": 1.4034903636121443,
+    "archived_improvement_over_best_individual_pct": 4.742100249625643,
+    "archived_result_uses_fixed_order_ptv3": false,
+    "fixed_order_retuning_status": "pending",
+    "documentation": "ENSEMBLE_INTEGRATION.md"
   },
   "verification": {
-    "unit_tests_passed": 45,
-    "integration_smoke_landmarks": 2550,
-    "integration_smoke_max_coordinate_difference_mm": 1.5e-14,
-    "integration_smoke_used_real_ptv3_checkpoint": false,
-    "note": "PointNet++ was duplicated as the PTv3 stream for plumbing verification only"
+    "unit_tests_passed": 53,
+    "unit_test_breakdown": {
+      "pointnet2": 5,
+      "pipeline_2d_and_ensemble": 41,
+      "ptv3": 7
+    },
+    "real_wrapper_smoke_meshes": 1,
+    "real_wrapper_smoke_ears": 2,
+    "real_wrapper_smoke_landmarks": 170,
+    "real_wrapper_smoke_ground_truth_used": false,
+    "ptv3_fixed_order_cross_process_one_mesh": {
+      "mean_3d_displacement_mm": 0.000802126179461,
+      "p95_3d_displacement_mm": 0.00359728653589,
+      "max_3d_displacement_mm": 0.00723507912163
+    }
   }
 }

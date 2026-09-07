@@ -66,6 +66,33 @@ channel representation as training.
 The prediction-only CSV has no `gt_*` columns. Input files are sorted by
 subject ID and both ears are exported in left/right order.
 
+## One-command three-model inference
+
+`infer_ensemble.py` runs PointNet++, PTv3, U-Net, and frozen fusion from one
+mesh directory. Each model can use a separate Python environment. The wrapper
+retains the three intermediate prediction CSVs, validates their landmark keys,
+rejects ground-truth fields, and publishes the final CSV atomically.
+
+Inspect the execution plan without running inference:
+
+```bash
+python -m pipeline_2d.infer_ensemble \
+  --mesh-dir /path/to/mesh \
+  --pointnet-checkpoint /path/to/pointnet_best_model.pt \
+  --ptv3-checkpoint /path/to/ptv3_best_model.pt \
+  --unet-checkpoint /path/to/unet_best_model.pt \
+  --weights /path/to/pointnet_ptv3_unet_global_frozen.json \
+  --pointnet-python /path/to/pinna/bin/python \
+  --ptv3-python /path/to/pinna_ptv3/bin/python \
+  --unet-python /path/to/pinna/bin/python \
+  --output artifacts/deployment/ensemble_predictions.csv \
+  --dry-run
+```
+
+Remove `--dry-run` after reviewing the execution plan. By default, intermediate
+files are stored in `ensemble_predictions_inputs/`, while execution metadata is
+written to `ensemble_predictions_summary.json`.
+
 ## Ensemble integration
 
 `ensemble_three.py` combines this model with keyed PointNet++ and PTv3 XYZ
@@ -77,7 +104,7 @@ python -m pipeline_2d.ensemble_three apply \
   --pointnet artifacts/ensemble_inputs/pointnet_predictions.csv \
   --ptv3 artifacts/ensemble_inputs/ptv3_predictions.csv \
   --unet artifacts/ensemble_inputs/unet_xz_predictions.csv \
-  --weights artifacts/ensemble_weights/pointnet_ptv3_unet.json \
+  --weights /path/to/pointnet_ptv3_unet_global_frozen.json \
   --output artifacts/ensemble_outputs/pointnet_ptv3_unet_landmarks.csv
 ```
 
