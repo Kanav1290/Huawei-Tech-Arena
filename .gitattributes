@@ -1,2 +1,5 @@
 # Preserve generated prediction artifacts byte-for-byte so recorded hashes stay valid.
 artifacts/ensemble_inputs/*.csv binary
+
+# Cluster job scripts must keep Unix line endings.
+cascade/*.sh text eol=lf
