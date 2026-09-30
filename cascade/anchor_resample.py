@@ -29,6 +29,12 @@ ANCHORS = {
     "sup_antihelix": [75, 84],
 }
 TAIL = (64, 74)
+N_SAMPLES = 4000   # arc-length table resolution: a finer table with linear interpolation instead of
+                   # nearest-sample lookup on 400 samples (up to ~0.04 mm of along-curve rounding per
+                   # landmark); measured -0.0007 mm on 370 out-of-fold ears and -0.0014 mm on the test
+                   # split with the full ensemble (A. Gupta, 30 Sep 2026)
+
+
 
 
 def curve_through(P):
@@ -39,10 +45,18 @@ def curve_through(P):
         tck, _ = splprep([P[:, 0], P[:, 1], P[:, 2]], s=0.0, k=k)
     except Exception:
         return None
-    u = np.linspace(0, 1, 400)
+    u = np.linspace(0, 1, N_SAMPLES)
     C = np.stack(splev(u, tck), axis=1)
     s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))])
     return C, s
+
+
+def point_at(C, s, t):
+    """Point at arc length t, linearly interpolated between table samples (clamped to the curve)."""
+    t = min(max(float(t), 0.0), float(s[-1]))
+    j = int(np.searchsorted(s, t, side="right").clip(1, len(s) - 1))
+    w = (t - s[j - 1]) / max(s[j] - s[j - 1], 1e-12)
+    return (1.0 - w) * C[j - 1] + w * C[j]
 
 
 def resample_segment(P):
@@ -55,7 +69,7 @@ def resample_segment(P):
         return P
     C, s = cs
     targets = np.linspace(0, s[-1], n)
-    out = np.stack([C[np.searchsorted(s, t, side="left").clip(0, len(C) - 1)] for t in targets])
+    out = np.stack([point_at(C, s, t) for t in targets])
     out[0], out[-1] = P[0], P[-1]
     return out
 
@@ -82,8 +96,7 @@ def apply(pred, tail=False):
     if cs is not None:
         C, s = cs
         for i in range(1, b - a + 1):
-            t = min(i * step, s[-1])
-            out[a + i] = C[np.searchsorted(s, t, side="left").clip(0, len(C) - 1)]
+            out[a + i] = point_at(C, s, i * step)
         out[a] = out[64]
     return out
 
