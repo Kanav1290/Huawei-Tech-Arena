@@ -42,7 +42,7 @@ class LandmarkExtractor:
     """Pinna landmark extractor: PointNet++ localiser + PTv3 refiner ensemble."""
 
     def __init__(self, weights_dir=None, device=None, stage1_tta=4, tta=8, tta_rot_deg=5.0, seed=0,
-                 anchor_resample=True, margin_mm=10.0):
+                 anchor_resample=True, margin_mm=10.0, tail_rule=True):
         # anchor_resample: after the network, re-space the landmarks between each
         # contour's anchor points at equal arc-length distances, as in the
         # landmark definition (see anchor_resample.py; -0.028 mm on our test split).
@@ -50,6 +50,10 @@ class LandmarkExtractor:
         # landmarks. Training used 6 mm (+-jitter); 10 mm at inference measured
         # best on both the test split and the 5-fold CV (the inner-helix tail
         # sits near the box edge).
+        # tail_rule: also re-space inner-helix landmarks 65-74 at the 55-64 step
+        # along the predicted tail, as the landmark definition says. On the
+        # 185-subject cross-validation this helps (1.119 -> 1.116 mm); on our
+        # 15-subject test split it did not, so it is a parameter.
         import torch
         from stage1 import load_stage1
         from evaluate_cascade import load_refiner
@@ -60,6 +64,7 @@ class LandmarkExtractor:
         self.device = torch.device(device)
         self.stage1_tta, self.tta, self.rot_deg, self.seed = stage1_tta, tta, tta_rot_deg, seed
         self.anchor_resample = anchor_resample
+        self.tail_rule = tail_rule
 
         self.s1_model, self.n_sample = load_stage1(str(self.weights / "stage1"), self.device)
         runs = sorted(p for p in self.weights.glob("refiner_*") if (p / "best_model.pt").exists())
@@ -93,7 +98,7 @@ class LandmarkExtractor:
             coarse = predict_stage1(self.s1_model, p, c, s, self.n_sample, self.device, self.stage1_tta, seed=self.seed)
             fine, _ = run_refiners(self.refiners, pts7, coarse, self.margin, self.tta, self.device, rng, rot_deg=self.rot_deg)
             if self.anchor_resample:
-                fine = anchor_apply(np.asarray(fine, dtype=np.float64)).astype(np.float32)
+                fine = anchor_apply(np.asarray(fine, dtype=np.float64), tail=self.tail_rule).astype(np.float32)
             out[side] = from_canonical(fine, side).astype(np.float64)
         return out["left"], out["right"]
 

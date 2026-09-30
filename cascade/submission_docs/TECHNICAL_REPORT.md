@@ -127,7 +127,8 @@ subjects are added to the training set only, never to a validation fold,
 so the 5-fold numbers stay honest. Two rounds: round 1 labelled HUTUBS
 with the 15-model ensemble of Section 3.4 (5-fold single model 1.195 →
 1.134 mm); round 2 labelled HUTUBS and SONICOM with the round-1 models
-(→ 1.080 mm). The gain is real on the untouched test split as well: five
+(→ 1.080 mm); a third round relabelled the same heads with the round-2
+models (→ 1.075 mm, i.e. saturated). The gain is real on the untouched test split as well: five
 round-1 fold models alone score 1.158 mm there, better than fifteen
 models trained on the challenge data only (1.169).
 
@@ -138,10 +139,11 @@ subsets, passes after the first rotated by a random angle within ±5° about
 the vertical axis and rotated back; the stage-2 box is the stage-1
 landmarks' bounding box plus **10 mm** (training used 6 mm ± jitter; 10 mm
 measured best on both the test split and the folds, because the
-inner-helix tail lies near the box edge). The final ensemble averages the
-round-2 fold models and round-2 models trained on all 200 subjects, plus
-earlier fold models where a test-split evaluation showed they still help
-(the exact member list is in `manifest.json`).
+inner-helix tail lies near the box edge). The final ensemble averages
+sixteen self-trained refiners: the five fold models and three all-200
+models of round 2 and of round 3 (the exact member list is in
+`manifest.json`). Models trained on challenge data only were left out:
+on the test split they made the ensemble worse (1.142 vs. 1.122 mm).
 
 **Anchor re-spacing.** The landmark definition places anchor points at
 fixed anatomical positions (outer helix 0, 6, 22, 24; concha 25, 33, 42,
@@ -152,9 +154,11 @@ interior points uniformly by arc length. Applied to the ground truth this
 moves it by 0.055 mm on average, confirming it matches the definition;
 applied to our predictions it removes 0.028 mm of along-contour error. The
 definition's second rule, that inner-helix points 65–74 continue at the
-55–64 step, was also tried and rejected (inner helix 1.48 → 1.54 mm),
-because it extrapolates the predicted tail curve. Predictions are returned
-in the original mesh frame.
+55–64 step, is applied as well: the tail is re-spaced at that step along a
+spline through the predicted tail. Its effect is small and depends on the
+sample (−0.003 mm on the 185-subject cross-validation, +0.010 mm on our
+15-subject test split); we follow the larger sample. Predictions are
+returned in the original mesh frame.
 
 ## 4. Experimental protocol
 
@@ -175,7 +179,8 @@ Single refiner, 5-fold mean over 185 subjects:
 | + self-supervised pretraining, 6 k patches | 1.216 |
 | + pretraining on 12 k patches | 1.195 |
 | + pseudo-labelled HUTUBS, round 1 (58 heads) | 1.134 |
-| + pseudo-labelled HUTUBS + SONICOM, round 2 (156 heads) | **1.080** |
+| + pseudo-labelled HUTUBS + SONICOM, round 2 (156 heads) | 1.080 |
+| + round 3 (same heads, relabelled by round-2 models) | **1.075** |
 
 Per fold, round 2 vs. challenge data only: 1.036 / 1.188, 1.082 / 1.189,
 1.128 / 1.244, 1.042 / 1.115, 1.110 / 1.239. With the 10 mm margin and
@@ -194,7 +199,10 @@ selection, or pseudo-labelling):
 | + anchor re-spacing (submitted draft, 24 Sep) | 1.179 |
 | fifteen refiners, challenge data only | 1.169 |
 | five round-1 pseudo-label refiners, margin 10 | 1.158 |
-| final ensemble (see README for the number measured on the shipped package) | |
+| five round-2 pseudo-label refiners, margin 10 | **1.122** |
+
+On the organisers' hidden test set our earlier submissions scored 1.041 mm
+(24 Sep recipe, challenge data only) and 1.036 mm (round-2 models).
 
 Per contour (ten refiners + re-spacing): outer helix 1.33, concha 0.89,
 inner helix 1.45, superior antihelix 1.10 mm. 54 % of landmarks are within
@@ -218,7 +226,7 @@ inner helix 1.45, superior antihelix 1.10 mm. 54 % of landmarks are within
 | heatmap σ 2.5 mm, lr 3e-4, voxel 0.2 mm | 0, 0, +0.04 | no |
 | surface snapping, second refinement pass | −0.003, +0.010 | no |
 | anchor re-spacing post-process | −0.028 | yes |
-| inner-helix tail extrapolation rule | +0.014 | no |
+| inner-helix tail extrapolation rule | −0.003 on the folds, +0.010 on the test split | yes (final package) |
 | inference box margin 10 mm instead of 6 | −0.005 (test), −0.047 with re-spacing on folds | yes |
 | pretraining with HUTUBS patches added | +0.016 | no |
 | anchor / tail loss weighting ×3 / ×2 | +0.013 after re-spacing | no |

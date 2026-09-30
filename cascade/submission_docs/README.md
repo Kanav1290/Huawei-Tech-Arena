@@ -82,13 +82,16 @@ has the details.
 | Cascade, one refiner | 1.288 mm |
 | Cascade, ten refiners averaged, rotation TTA | 1.207 mm |
 | + anchor re-spacing post-process (draft submission, 24 Sep) | 1.179 mm |
-| Five refiners trained with pseudo-labelled external heads, margin 10 mm | 1.158 mm |
-| Final ensemble as shipped (see `manifest.json`) | see `CHECK_RESULT.txt` |
+| Five refiners trained with pseudo-labelled external heads (round 1), margin 10 mm | 1.158 mm |
+| Five round-2 refiners, margin 10 mm | **1.122 mm** |
+
+The shipped ensemble is sixteen self-trained refiners (rounds 2 and 3; member
+list in `manifest.json`, package check in `CHECK_RESULT.txt`).
 
 Single-refiner error by 5-fold cross-validation over the 185 remaining
 subjects: 1.272 mm (base recipe) → 1.241 (longer schedule) → 1.216 (pretraining)
 → 1.195 (pretraining on more patches) → 1.134 (self-training, round 1)
-→ **1.080** (self-training, round 2).
+→ 1.080 (round 2) → **1.075** (round 3).
 
 ## External data and third-party components
 
