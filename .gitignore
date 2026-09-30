@@ -55,8 +55,17 @@ artifacts/ensemble_outputs/
 artifacts/ensemble_inputs/pointnet_predictions.csv
 artifacts/ensemble_inputs/ptv3_predictions.csv
 
+# Submission archives (2 GB, built by cascade/package_submission.py)
+submission.zip
+submission/
+*_??-??-????.zip
+
 # Runtime output
 logs/
 *.out
 *.err
 *.tmp
+
+# Transfer chunks and ad-hoc fix archives
+parts*/
+ARK-X_*.zip

@@ -1,0 +1,13 @@
+{
+  "stage1": "/mnt/iusers01/fse-ugpgt01/compsci01/m02979kg/Huawei/runs_cascade/20260920_103041_stage1_all_20978482",
+  "refiners": [
+    "/mnt/iusers01/fse-ugpgt01/compsci01/m02979kg/Huawei/runs_cascade/20260928_135836_ptv3_cv0_21489949",
+    "/mnt/iusers01/fse-ugpgt01/compsci01/m02979kg/Huawei/runs_cascade/20260928_135952_ptv3_cv1_21489950",
+    "/mnt/iusers01/fse-ugpgt01/compsci01/m02979kg/Huawei/runs_cascade/20260928_135952_ptv3_cv2_21489951",
+    "/mnt/iusers01/fse-ugpgt01/compsci01/m02979kg/Huawei/runs_cascade/20260928_140016_ptv3_cv3_21489952",
+    "/mnt/iusers01/fse-ugpgt01/compsci01/m02979kg/Huawei/runs_cascade/20260928_190048_ptv3_cv4_21500518",
+    "/mnt/iusers01/fse-ugpgt01/compsci01/m02979kg/Huawei/runs_cascade/20260928_190243_ptv3_all_21500519",
+    "/mnt/iusers01/fse-ugpgt01/compsci01/m02979kg/Huawei/runs_cascade/20260928_190254_ptv3_all_21500520",
+    "/mnt/iusers01/fse-ugpgt01/compsci01/m02979kg/Huawei/runs_cascade/20260928_190302_ptv3_all_21500521"
+  ]
+}

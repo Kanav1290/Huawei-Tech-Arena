@@ -1,0 +1,20 @@
+{
+  "mode": "all",
+  "fold": 0,
+  "n_folds": 5,
+  "split_file": null,
+  "processed_dir": "/mnt/iusers01/fse-ugpgt01/compsci01/m02979kg/Huawei/Data/processed",
+  "run_name": null,
+  "epochs": 150,
+  "warmup_epochs": 10,
+  "batch_size": 4,
+  "lr": 0.00015,
+  "weight_decay": 0.0001,
+  "n_sample": 8192,
+  "smooth_weight": 0.05,
+  "heatmap_weight": 0.1,
+  "heatmap_sigma": 0.05,
+  "num_workers": 4,
+  "seed": 1,
+  "backbone": "pointnet2"
+}
