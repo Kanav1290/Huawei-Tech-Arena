@@ -1,0 +1,3 @@
+Packaged LandmarkExtractor run end-to-end (trimesh in, landmarks out) on our 15 held-out subjects:
+mean landmark error 0.705 mm over 30 ears, 6.7 s per subject on one GPU, 8 refiners.
+Note: this is a plumbing check of the shipped package. Members trained on all 200 subjects have seen these 15, so the number is optimistic; the honest figures are in the technical report (5-fold cross-validation, and test-split results of fold models only).

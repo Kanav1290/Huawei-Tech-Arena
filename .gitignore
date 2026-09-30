@@ -69,3 +69,7 @@ logs/
 # Transfer chunks and ad-hoc fix archives
 parts*/
 ARK-X_*.zip
+
+# Teammate drop of the submitted package incl. 1.2 GB weights (code duplicates submission_29-09-2026/)
+KANAV_STUFF/
+Data

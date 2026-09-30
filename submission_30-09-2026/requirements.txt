@@ -1,0 +1,19 @@
+# Core
+numpy
+scipy
+trimesh
+open3d>=0.17
+torch>=2.1
+timm
+addict
+# Sparse convolution for Point Transformer V3 -- choose the build matching the machine's CUDA
+# (spconv-cu118 / spconv-cu120 / spconv-cu121 / spconv-cu124 / spconv-cu126)
+spconv-cu126
+# Optional: torch-scatter (faster segment reductions in Point Transformer V3).
+# It has no universal wheel; a build for a different PyTorch fails to load. If it
+# is absent or fails, the extractor automatically uses src/torch_scatter_fallback.py
+# (pure PyTorch, same results). To install a matching build:
+#   pip install torch-scatter -f https://data.pyg.org/whl/torch-<torch version>+<cuda>.html
+# Optional: compiled PointNet++ ops for stage 1. If this fails to build, stage 1
+# automatically uses the pure-PyTorch port in src/pn2_torch.py.
+# git+https://github.com/erikwijmans/Pointnet2_PyTorch.git#subdirectory=pointnet2_ops_lib
