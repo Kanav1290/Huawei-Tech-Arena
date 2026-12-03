@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+.venv*/
+.vscode/
+.idea/
+.DS_Store
+
+# Model checkpoints and archives
+*.pt
+*.pth
+*.zip
+src/weights/
+
+# Data and run outputs
+Data/
+data/
+runs/
+runs_cascade/
+logs/
+*.out
+*.err
